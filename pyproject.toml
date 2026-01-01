@@ -1,0 +1,17 @@
+[project]
+name = "connectcopilot"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastapi>=0.128.0",
+    "langchain>=1.2.0",
+    "langchain-groq>=1.1.1",
+    "langgraph>=1.0.5",
+    "langgraph-checkpoint-postgres>=3.0.2",
+    "langsmith>=0.5.1",
+    "psycopg[binary]>=3.3.2",
+    "python-dotenv>=1.2.1",
+    "uvicorn>=0.40.0",
+]

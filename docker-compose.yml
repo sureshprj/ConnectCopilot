@@ -1,0 +1,53 @@
+services:
+  db:
+    image: postgres:16
+    container_name: connect-copilot-db
+    environment:
+      POSTGRES_USER: user
+      POSTGRES_PASSWORD: user
+      POSTGRES_DB: connectcopilotdb
+    ports:
+      - "5434:5432"
+    volumes:
+      - connect_copilot_db:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U user -d connectcopilotdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: pgadmin
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@example.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+
+  openwebui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: open-webui
+    ports:
+      - "3000:8080"
+    volumes:
+      - open-webui:/app/backend/data
+    environment:
+      # Recommended to set (it’s a documented config variable) :contentReference[oaicite:1]{index=1}
+      WEBUI_URL: "http://localhost:3000"
+      # Recommended to set; shown in Open WebUI’s compose example :contentReference[oaicite:2]{index=2}
+      WEBUI_SECRET_KEY: "CHANGE_ME_TO_A_RANDOM_LONG_STRING"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+volumes:
+  connect_copilot_db:
+  pgadmin_data:
+  open-webui:
