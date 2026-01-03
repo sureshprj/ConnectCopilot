@@ -2,6 +2,45 @@
 
 A comprehensive chat application with database integration and gateway management.
 
+## What's Been Done So Far
+
+✅ **Core Infrastructure**
+- Database schema setup with PostgreSQL
+- Docker Compose configuration for containerized development
+- FastAPI application structure with uvicorn server
+
+✅ **Modules & Components**
+- **Graph Builder**: LLM-based conversation state management with checkpointing
+- **Database Layer**: Session management and utility functions
+- **Document Search**: Integration for document querying and retrieval
+- **Intent Recognition**: Find and classify user intents
+- **Data Management**: App data query and write operations
+- **Tools**: Application-specific tools integration
+- **Routes**: Chat API endpoints
+- **Services**: Business logic utilities
+
+✅ **Development Setup**
+- UV package manager for dependency management
+- Environment configuration with `.env` support
+- LangSmith integration for LLM tracing and monitoring
+- Groq API integration for language models
+
+✅ **Documentation & Config**
+- Comprehensive README with setup instructions
+- `.env.example` file for configuration reference
+- `.gitignore` for safe repository management
+
+## Pending Tasks
+- **error handling**: handle unexpected errors in during tools calls.
+- **Add pending tools** Add pending tools for DB operations.
+- **HIL on DB write** 
+- **Text normalization**
+- **intent confidence** or **multiple task splitting**
+- **handle large converations** summary/trim the message history if it goes big
+- **Implement authentication**: Add JWT/OAuth to secure API endpoints.
+- **Improve docs & examples**: Expand README with API examples and quickstart.
+- **Add monitoring and tracing**: Finalize LangSmith tracing and add metrics/logs.
+
 ## Project Setup
 
 ### Prerequisites

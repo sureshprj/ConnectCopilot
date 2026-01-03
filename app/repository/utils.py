@@ -5,6 +5,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple, Union
 from psycopg import AsyncConnection, sql
 
 from app.db.utils import delete_query, insert_query, read_query 
+from app.db.utils import delete_query, insert_query, read_query, update_query
 
 TableName = str
 ColumnName = str
@@ -280,6 +281,28 @@ def _build_delete_query(
     return f"DELETE FROM {table_sql} WHERE {where_clause};"
 
 
+def _build_update_query(
+    conn: AsyncConnection,
+    table: TableName,
+    data: Mapping[str, Any],
+    filters: FilterMapping,
+) -> str:
+    if not data:
+        raise ValueError("Update payload cannot be empty")
+    if not filters:
+        raise ValueError("Update operations require at least one filter")
+    _validate_columns(table, data)
+    table_sql = _format_identifier(conn, table)
+    set_clauses = ", ".join(
+        f"{_format_identifier(conn, column)} = {_literal(conn, value)}"
+        for column, value in data.items()
+    )
+    where_clause = _build_where_clause(conn, filters)
+    if not where_clause:
+        raise ValueError("Update operations require at least one filter")
+    return f"UPDATE {table_sql} SET {set_clauses} WHERE {where_clause};"
+
+
 def _validate_sequence(sequence_name: Optional[str]) -> None:
     if sequence_name is None:
         return
@@ -304,15 +327,18 @@ async def _insert_record(
     returning_columns: Optional[Sequence[str]] = None,
     sequence_name: Optional[str] = None,
 ) -> Optional[int]:
-    query = _build_insert_query(conn, table, data, returning_columns)
-    await insert_query(conn, query)
-    if sequence_name:
-        return await _fetch_sequence_value(conn, sequence_name)
-    if returning_columns:
-        values = tuple(data.get(column) for column in returning_columns)
-        if len(values) == 1:
-            return values[0]
-    return 101
+    try:
+        query = _build_insert_query(conn, table, data, returning_columns)
+        await insert_query(conn, query)
+        if sequence_name:
+            return await _fetch_sequence_value(conn, sequence_name)
+        if returning_columns:
+            values = tuple(data.get(column) for column in returning_columns)
+            if len(values) == 1:
+                return values[0]
+        return 101
+    except Exception as e:
+        raise RuntimeError(f"Failed to insert record into {table}: {e}")
 
 
 async def _select_records(
@@ -325,25 +351,28 @@ async def _select_records(
     limit: Optional[int] = None,
     offset: Optional[int] = None,
 ) -> List[RowDict]:
-    if fields:
-        effective_fields: Sequence[str] = list(fields)
-    else:
-        base_fields = list(TABLE_COLUMNS[table])
-        if table in TABLE_SEQUENCES:
-            effective_fields = ["id", *base_fields]
+    try:
+        if fields:
+            effective_fields: Sequence[str] = list(fields)
         else:
-            effective_fields = base_fields
-    query = _build_select_query(
-        conn,
-        table,
-        effective_fields,
-        filters,
-        order_by,
-        limit,
-        offset,
-    )
-    rows = await read_query(conn, query)
-    return [dict(zip(effective_fields, row)) for row in rows]
+            base_fields = list(TABLE_COLUMNS[table])
+            if table in TABLE_SEQUENCES:
+                effective_fields = ["id", *base_fields]
+            else:
+                effective_fields = base_fields
+        query = _build_select_query(
+            conn,
+            table,
+            effective_fields,
+            filters,
+            order_by,
+            limit,
+            offset,
+        )
+        rows = await read_query(conn, query)
+        return [dict(zip(effective_fields, row)) for row in rows]
+    except Exception as e:
+        raise RuntimeError(f"Failed to select records from {table}: {e}")
 
 
 async def _delete_records(
@@ -352,8 +381,25 @@ async def _delete_records(
     *,
     filters: FilterMapping,
 ) -> None:
-    query = _build_delete_query(conn, table, filters)
-    await delete_query(conn, query)
+    try:
+        query = _build_delete_query(conn, table, filters)
+        await delete_query(conn, query)
+    except Exception as e:
+        raise RuntimeError(f"Failed to delete records from {table}: {e}")
+
+
+async def _update_records(
+    conn: AsyncConnection,
+    table: TableName,
+    data: Mapping[str, Any],
+    *,
+    filters: FilterMapping,
+) -> None:
+    try:
+        query = _build_update_query(conn, table, data, filters)
+        await update_query(conn, query)
+    except Exception as e:
+        raise RuntimeError(f"Failed to update records in {table}: {e}")
 
 
 # -- Tenants ----------------------------------------------------------------
@@ -392,6 +438,15 @@ async def get_tenants(
 
 async def delete_tenants(conn: AsyncConnection, *, filters: FilterMapping) -> None:
     await _delete_records(conn, "tenants", filters=filters)
+
+
+async def update_tenant(
+    conn: AsyncConnection,
+    *,
+    data: Mapping[str, Any],
+    filters: FilterMapping,
+) -> None:
+    await _update_records(conn, "tenants", data, filters=filters)
 
 
 # -- Users ------------------------------------------------------------------
@@ -452,6 +507,15 @@ async def delete_users(conn: AsyncConnection, *, filters: FilterMapping) -> None
     await _delete_records(conn, "users", filters=filters)
 
 
+async def update_user(
+    conn: AsyncConnection,
+    *,
+    data: Mapping[str, Any],
+    filters: FilterMapping,
+) -> None:
+    await _update_records(conn, "users", data, filters=filters)
+
+
 # -- Gateways ----------------------------------------------------------------
 
 async def create_gateway(
@@ -496,6 +560,15 @@ async def get_gateways(
 
 async def delete_gateways(conn: AsyncConnection, *, filters: FilterMapping) -> None:
     await _delete_records(conn, "gateways", filters=filters)
+
+
+async def update_gateway(
+    conn: AsyncConnection,
+    *,
+    data: Mapping[str, Any],
+    filters: FilterMapping,
+) -> None:
+    await _update_records(conn, "gateways", data, filters=filters)
 
 
 # -- Devices -----------------------------------------------------------------
@@ -545,6 +618,15 @@ async def delete_devices(conn: AsyncConnection, *, filters: FilterMapping) -> No
     await _delete_records(conn, "devices", filters=filters)
 
 
+async def update_device(
+    conn: AsyncConnection,
+    *,
+    data: Mapping[str, Any],
+    filters: FilterMapping,
+) -> None:
+    await _update_records(conn, "devices", data, filters=filters)
+
+
 # -- Access Methods ---------------------------------------------------------
 
 async def create_access_method(
@@ -591,6 +673,15 @@ async def delete_access_methods(conn: AsyncConnection, *, filters: FilterMapping
     await _delete_records(conn, "access_methods", filters=filters)
 
 
+async def update_access_method(
+    conn: AsyncConnection,
+    *,
+    data: Mapping[str, Any],
+    filters: FilterMapping,
+) -> None:
+    await _update_records(conn, "access_methods", data, filters=filters)
+
+
 # -- Access Method Details --------------------------------------------------
 
 async def create_access_method_ssh(
@@ -625,6 +716,15 @@ async def get_access_method_ssh(
 
 async def delete_access_method_ssh(conn: AsyncConnection, *, filters: FilterMapping) -> None:
     await _delete_records(conn, "access_method_ssh", filters=filters)
+
+
+async def update_access_method_ssh(
+    conn: AsyncConnection,
+    *,
+    data: Mapping[str, Any],
+    filters: FilterMapping,
+) -> None:
+    await _update_records(conn, "access_method_ssh", data, filters=filters)
 
 
 async def create_access_method_rdp(
@@ -663,6 +763,15 @@ async def delete_access_method_rdp(conn: AsyncConnection, *, filters: FilterMapp
     await _delete_records(conn, "access_method_rdp", filters=filters)
 
 
+async def update_access_method_rdp(
+    conn: AsyncConnection,
+    *,
+    data: Mapping[str, Any],
+    filters: FilterMapping,
+) -> None:
+    await _update_records(conn, "access_method_rdp", data, filters=filters)
+
+
 async def create_access_method_webapp(
     conn: AsyncConnection,
     *,
@@ -693,6 +802,15 @@ async def get_access_method_webapp(
 
 async def delete_access_method_webapp(conn: AsyncConnection, *, filters: FilterMapping) -> None:
     await _delete_records(conn, "access_method_webapp", filters=filters)
+
+
+async def update_access_method_webapp(
+    conn: AsyncConnection,
+    *,
+    data: Mapping[str, Any],
+    filters: FilterMapping,
+) -> None:
+    await _update_records(conn, "access_method_webapp", data, filters=filters)
 
 
 # -- Access Groups ----------------------------------------------------------
@@ -742,6 +860,15 @@ async def delete_access_groups(conn: AsyncConnection, *, filters: FilterMapping)
     await _delete_records(conn, "access_groups", filters=filters)
 
 
+async def update_access_group(
+    conn: AsyncConnection,
+    *,
+    data: Mapping[str, Any],
+    filters: FilterMapping,
+) -> None:
+    await _update_records(conn, "access_groups", data, filters=filters)
+
+
 # -- Access Group Members ---------------------------------------------------
 
 async def create_access_group_member(
@@ -783,6 +910,15 @@ async def delete_access_group_members(conn: AsyncConnection, *, filters: FilterM
     await _delete_records(conn, "access_group_members", filters=filters)
 
 
+async def update_access_group_member(
+    conn: AsyncConnection,
+    *,
+    data: Mapping[str, Any],
+    filters: FilterMapping,
+) -> None:
+    await _update_records(conn, "access_group_members", data, filters=filters)
+
+
 # -- Access Group Methods ---------------------------------------------------
 
 async def create_access_group_method(
@@ -822,6 +958,15 @@ async def get_access_group_methods(
 
 async def delete_access_group_methods(conn: AsyncConnection, *, filters: FilterMapping) -> None:
     await _delete_records(conn, "access_group_methods", filters=filters)
+
+
+async def update_access_group_method(
+    conn: AsyncConnection,
+    *,
+    data: Mapping[str, Any],
+    filters: FilterMapping,
+) -> None:
+    await _update_records(conn, "access_group_methods", data, filters=filters)
 
 
 # -- Sessions ---------------------------------------------------------------
@@ -883,6 +1028,15 @@ async def get_sessions(
 
 async def delete_sessions(conn: AsyncConnection, *, filters: FilterMapping) -> None:
     await _delete_records(conn, "sessions", filters=filters)
+
+
+async def update_session(
+    conn: AsyncConnection,
+    *,
+    data: Mapping[str, Any],
+    filters: FilterMapping,
+) -> None:
+    await _update_records(conn, "sessions", data, filters=filters)
 
 
 # -- Specialized helpers ----------------------------------------------------
