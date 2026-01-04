@@ -31,4 +31,18 @@ class Intent(BaseModel):
 class GraphFlowState(TypedDict):
     messages: Annotated[list[AnyMessage], operator.add]
     intent: USER_INTENT
-    allowed_agents: Optional[list[USER_INTENT]]
+    current_task: str | None
+    allowed_agents: list[USER_INTENT]
+    done: list[str]
+    results: dict[str, str]
+    plan: dict | None
+
+initial_state: GraphFlowState = {
+    "messages": [],
+    "intent": "unknown",
+    "allowed_agents": [],
+    "plan": None,
+    "done": [],
+    "results": {},
+    "current_task": None,
+}

@@ -73,16 +73,15 @@ async def chat_completions(
 ):
     chat_id = derived_chat_id(payload)
     user_text = payload.get("messages")[-1]["content"]
-
+    print("recieved a message")
     if payload.get("stream") is True:
         return StreamingResponse(
-            astream_chat_graph_openai_sse(user_text, chat_id, payload, conn),
+            astream_chat_graph_openai_sse(user_text, chat_id, payload, conn, request),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "Connection": "keep-alive"},
         )
     else:
         assistant_text = await invoke_chat_graph(user_text, chat_id, conn)
-
         return {
             "id": f"chatcmpl-{uuid.uuid4().hex}",
             "object": "chat.completion",

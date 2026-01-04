@@ -5,18 +5,20 @@ import os
 from dotenv import load_dotenv
 
 load_dotenv()
-DB_URI = os.getenv("DATABASE_URL")
 
-_pool = AsyncConnectionPool(
-    DB_URI,
-    max_size=10,
-    max_idle=300.0,
-    kwargs={"autocommit": True, "row_factory": dict_row},
-)
-_checkpointer = AsyncPostgresSaver(_pool)
+async def check_pointer_setup(pool: AsyncConnectionPool) -> AsyncPostgresSaver:
+    """
+    Initialize the Postgres-backed LangGraph checkpointer.
+    Must be called AFTER the async connection pool is opened.
+    """
 
-async def check_pointer_setup():
-    await _checkpointer.setup()
+    if pool is None:
+        raise RuntimeError("Postgres pool is not initialized")
+    
+    # Create saver (does NOT open connections itself)
+    checkpointer = AsyncPostgresSaver(pool)
 
-def get_memory_pointer():
-    return _checkpointer
+    # Ensure required tables exist
+    await checkpointer.setup()
+    return checkpointer
+

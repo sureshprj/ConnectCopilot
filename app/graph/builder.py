@@ -1,6 +1,7 @@
 
 import asyncio
-from app.graph.check_pointer import check_pointer_setup, get_memory_pointer
+from app.graph.nodes.summarizer import summarize
+from app.graph.nodes.task_planner import pick_next_task, task_planner
 from app.graph.nodes.app_data_query import app_data_query
 from app.graph.nodes.app_data_write import app_data_write
 from app.repository.utils import get_users
@@ -23,12 +24,8 @@ from app.graph.llm_model import llm_model_for_structured
 from app.graph.nodes.find_intent import find_intent
 from langgraph.checkpoint.postgres import PostgresSaver
 
-DB_URI = "postgresql://user:user@127.0.0.1:5434/connectcopilotdb"
-
 def policy_check(state: GraphFlowState, runtime: Runtime)-> bool:
     print("Inside the policy_check function")
-    print("State:", state)
-    print("Runtime context:", runtime.context)
     role = runtime.context.get("role", "guest")
     allowed_agents = []
     if role == "admin" or role == "access":
@@ -63,30 +60,36 @@ def intent_route(state: GraphFlowState) -> str | None:
     }.get(intent, END)
 
 
-def build_graph() -> StateGraph[GraphFlowState]:
-    check_pointer_setup()
+def build_graph(check_pointer) -> StateGraph[GraphFlowState]:
     # Build workflow
-    graph_builder = StateGraph(GraphFlowState)
-
+    graph = StateGraph(GraphFlowState)
     # Add nodes
-    graph_builder.add_node("find_intent", find_intent)
-    graph_builder.add_node("policy_check", policy_check)
-    graph_builder.add_node("doc_search", doc_search)
-    graph_builder.add_node("data_query", app_data_query)
-    graph_builder.add_node("app_data_write", app_data_write)
-    graph_builder.add_node("denied", denied_route)
-    graph_builder.add_node("out_of_scope", out_of_scope_route)
-    
-    # Add edges to connect nodes
-    graph_builder.add_edge(START, "find_intent")
-    graph_builder.add_edge("find_intent", "policy_check")
-    graph_builder.add_conditional_edges("policy_check", intent_route)
-    #graph_builder.add_conditional_edges("find_intent", intent_route)
-    graph_builder.add_edge("doc_search", END)
-    graph_builder.add_edge("data_query", END)
-    graph_builder.add_edge("app_data_write", END)
-    graph_builder.add_edge("denied", END)
-    graph_builder.add_edge("out_of_scope", END)
-    
-    graph_workflow = graph_builder.compile(checkpointer=get_memory_pointer())
+    graph.add_node("task_planner", task_planner)
+    graph.add_node("policy_check", policy_check)
+    graph.add_node("pick_next_task", pick_next_task)
+
+    graph.add_node("doc_search", doc_search)
+    graph.add_node("data_query", app_data_query)
+    graph.add_node("data_write", app_data_write)
+
+    graph.add_node("denied", denied_route)
+    graph.add_node("out_of_scope", out_of_scope_route)
+    graph.add_node("summarize", summarize)
+
+    # Add edges
+    graph.add_edge(START, "policy_check")
+    graph.add_edge("policy_check", "task_planner")
+    graph.add_edge("task_planner", "pick_next_task")
+
+    # Task nodes loop back
+    graph.add_edge("doc_search", "pick_next_task")
+    graph.add_edge("data_query", "pick_next_task")
+    graph.add_edge("data_write", "pick_next_task")
+
+    graph.add_edge("denied", "summarize")
+    graph.add_edge("out_of_scope", "summarize")
+
+    graph.add_edge("summarize", END)
+
+    graph_workflow = graph.compile(checkpointer=check_pointer)
     return graph_workflow

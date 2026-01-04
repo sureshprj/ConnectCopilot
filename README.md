@@ -31,11 +31,11 @@ A comprehensive chat application with database integration and gateway managemen
 - `.gitignore` for safe repository management
 
 ## Pending Tasks
-- **error handling**: handle unexpected errors in during tools calls.
-- **Add pending tools** Add pending tools for DB operations.
-- **HIL on DB write** 
-- **Text normalization**
-- **intent confidence** or **multiple task splitting**
+- ✅ **error handling**: handle unexpected errors in during tools calls.
+- ✅ **Add pending tools** Add pending tools for DB operations.
+- ✅ **HIL on DB write** 
+- ✅ **Text normalization** It's done along with Task planner node
+- ✅ **intent confidence** or **multiple task splitting** 
 - **handle large converations** summary/trim the message history if it goes big
 - **Implement authentication**: Add JWT/OAuth to secure API endpoints.
 - **Improve docs & examples**: Expand README with API examples and quickstart.
@@ -109,13 +109,19 @@ Setup the admin panel connection:
 - Navigate to: **admin panel → connections → add**
 - Add URL: `http://host.docker.internal:8000/v1`
 
+
+
 ## Features
+### version 2 (current)
+- Multi intent/terms support
+- graph flow => task planner will take incharge assign task to sub agent and final answer will be summarized using summarize agent.
 
-### Gateway Management
-- View gateway status (up, down, unknown)
-- Create new gateways
+### version 1
+- Basic functionalities of the project
+- postgres checkpointers
+- graph flow: user msg => find intent => (data_search | data_query | data_write) => END
+- single intent support
 
-### User Management
-- Manage user status (active, inactive, blocked)
-- Create and manage users
+
+
 

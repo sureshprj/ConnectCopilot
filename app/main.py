@@ -1,14 +1,22 @@
 import asyncio
 import time
 from dotenv import load_dotenv
-load_dotenv()
+from psycopg.rows import dict_row
+from psycopg_pool import ConnectionPool, AsyncConnectionPool
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
+import os
 
 from app.graph.builder import build_graph
+from app.graph.check_pointer import check_pointer_setup
+load_dotenv()
+
 from app.db.utils import read_query
 from app.db.session import get_conn,get_db
 from fastapi import Depends, FastAPI
 from app.routes.chat import chat_router
 from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
+
 async def test_db():
     conn = await get_conn()
     rows = await read_query(conn, "SELECT * FROM users")
@@ -19,9 +27,33 @@ async def test_db():
         
 #asyncio.run(test_db())
 
-app = FastAPI()
 
-app.add_middleware(
+DB_URI = os.getenv("DATABASE_URL")
+pool: AsyncConnectionPool
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global pool
+    global DB_URI
+    
+    pool = AsyncConnectionPool(
+        DB_URI,
+        max_size=10,
+        max_idle=300.0,
+        kwargs={"autocommit": True, "row_factory": dict_row},
+    )
+    await pool.open()
+
+    check_pointer = await check_pointer_setup(pool=pool)
+    app.state.chat_graph = build_graph(check_pointer)
+    print("App graph done")
+    yield
+
+    await pool.close()
+
+app = FastAPI(lifespan=lifespan)
+
+app.add_middleware( 
     CORSMiddleware,
     allow_origins=["*"],  # tighten later (recommended)
     allow_credentials=True,
